@@ -43,6 +43,10 @@ them into a Postgres read model the frontend can query.
 | `GET /api/activity/stream` | Server-Sent Events stream of live activity (text/event-stream) |
 | `GET /api/stats` | protocol counters |
 | `GET /api/indexer` | indexing progress, lag, skipped history, last reconciliation |
+| `POST /api/webhooks` | register a callback URL for grant state changes (returns the signing secret once) |
+| `GET /api/webhooks` | registered webhook subscriptions (secrets omitted) |
+| `DELETE /api/webhooks/{id}` | unregister a webhook subscription and its delivery log |
+| `GET /api/webhooks/{id}/deliveries?limit=` | webhook delivery log with attempt, status and error details |
 | `GET /openapi.json` | OpenAPI 3.1 description of every route above; a drift test keeps it in sync |
 | `GET /metrics` | Prometheus metrics (indexer lag, event/RPC counters, request-duration histogram) |
 
@@ -62,6 +66,39 @@ the API stays fast as the index grows:
   for institutions; `grant_id DESC` for grants; `ledger DESC, seen_at DESC` for
   activity), and the cursor encodes the last row's sort keys, so pages never
   skip or duplicate rows as the underlying data changes.
+
+## Webhooks
+
+Register a callback URL to receive a signed JSON `POST` whenever a grant changes
+state. Supported events are `grant.created`, `grant.funded`, `grant.attested`,
+`grant.disputed`, `grant.released` and `grant.cancelled` (or `"*"` for all).
+
+```bash
+curl -s -X POST localhost:8080/api/webhooks \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/hooks/tuitio","events":["grant.released"]}'
+```
+
+The response includes the generated `secret`. Each delivery sends:
+
+| Header | Meaning |
+|---|---|
+| `X-Tuitio-Event` | event type, e.g. `grant.released` |
+| `X-Tuitio-Delivery` | unique delivery id |
+| `X-Tuitio-Timestamp` | unix seconds used in the signature |
+| `X-Tuitio-Signature` | `sha256=` + hex HMAC-SHA256 of `<timestamp>.<raw body>` using the secret |
+
+Verify the signature over the **raw request body** before parsing it, and reject
+stale timestamps to block replays. The body is an envelope:
+
+```json
+{"event":"grant.released","grant_id":0,"ledger":123,"tx_hash":"...","contract":"...","data":{}}
+```
+
+A non-2xx response or network error is retried with exponential backoff
+(`WEBHOOK_BASE_BACKOFF_SECONDS`, doubled per attempt, capped at 1 hour). After
+`WEBHOOK_MAX_ATTEMPTS` the delivery is marked `failed`. Every attempt is stored
+in `webhook_deliveries` and visible at `GET /api/webhooks/{id}/deliveries`.
 
 ## Verify in 3 minutes
 
@@ -145,7 +182,8 @@ the indexer may go without advancing before `/readyz` reports not-ready,
 default 120), `DB_CONNECT_MAX_WAIT_SECONDS` (how long to retry the initial
 database connection on boot before exiting, so a database that is still waking
 or was just recreated does not crash-loop the service; default 60, 0 to fail
-fast).
+fast), `WEBHOOK_MAX_ATTEMPTS` (default 5), `WEBHOOK_BASE_BACKOFF_SECONDS`
+(default 5, doubled per retry) and `WEBHOOK_POLL_SECONDS` (default 2).
 
 ## Deployment
 

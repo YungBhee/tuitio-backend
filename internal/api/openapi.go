@@ -169,6 +169,54 @@ func openAPIPaths() map[string]any {
 				"responses":   map[string]any{"200": responseRef("IndexerStatus")},
 			},
 		},
+		"/api/webhooks": map[string]any{
+			"get": map[string]any{
+				"summary":     "List registered webhook subscriptions (secrets omitted)",
+				"operationId": "listWebhooks",
+				"responses":   map[string]any{"200": responseRef("WebhookSubscriptionList")},
+			},
+			"post": map[string]any{
+				"summary":     "Register a webhook callback URL for grant state changes",
+				"operationId": "createWebhook",
+				"requestBody": map[string]any{
+					"required": true,
+					"content": map[string]any{
+						"application/json": map[string]any{
+							"schema": map[string]any{"$ref": "#/components/schemas/WebhookCreateRequest"},
+						},
+					},
+				},
+				"responses": map[string]any{
+					"201": responseRef("WebhookSubscription"),
+					"400": errorResponse(),
+				},
+			},
+		},
+		"/api/webhooks/{id}": map[string]any{
+			"delete": map[string]any{
+				"summary":     "Unregister a webhook subscription",
+				"operationId": "deleteWebhook",
+				"parameters":  []map[string]any{pathParam("id", "Numeric subscription id")},
+				"responses": map[string]any{
+					"204": map[string]any{"description": "Deleted"},
+					"404": errorResponse(),
+				},
+			},
+		},
+		"/api/webhooks/{id}/deliveries": map[string]any{
+			"get": map[string]any{
+				"summary":     "Webhook delivery log for one subscription",
+				"operationId": "listWebhookDeliveries",
+				"parameters": []map[string]any{
+					pathParam("id", "Numeric subscription id"),
+					queryParam("limit", "Maximum number of deliveries to return (default 50)"),
+				},
+				"responses": map[string]any{
+					"200": responseRef("WebhookDeliveryList"),
+					"404": errorResponse(),
+				},
+			},
+		},
 		"/openapi.json": map[string]any{
 			"get": map[string]any{
 				"summary":     "This OpenAPI 3.1 document",
@@ -312,6 +360,51 @@ func openAPISchemas() map[string]any {
 				"terms_disputed":     integer(),
 				"terms_refunded":     integer(),
 			},
+		},
+		"WebhookCreateRequest": map[string]any{
+			"type":     "object",
+			"required": []string{"url"},
+			"properties": map[string]any{
+				"url":    str(),
+				"events": map[string]any{"type": "array", "items": str()},
+				"secret": str(),
+			},
+		},
+		"WebhookSubscription": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":         integer(),
+				"url":        str(),
+				"secret":     str(),
+				"events":     map[string]any{"type": "array", "items": str()},
+				"active":     map[string]any{"type": "boolean"},
+				"created_at": map[string]any{"type": "string", "format": "date-time"},
+			},
+		},
+		"WebhookSubscriptionList": map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"items": arrayOf("WebhookSubscription")},
+		},
+		"WebhookDelivery": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":               integer(),
+				"subscription_id":  integer(),
+				"event":            str(),
+				"grant_id":         integer(),
+				"payload":          map[string]any{},
+				"status":           str(),
+				"attempts":         integer(),
+				"last_status_code": integer(),
+				"last_error":       str(),
+				"next_attempt_at":  map[string]any{"type": "string", "format": "date-time"},
+				"created_at":       map[string]any{"type": "string", "format": "date-time"},
+				"delivered_at":     nullable("string", "date-time"),
+			},
+		},
+		"WebhookDeliveryList": map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"items": arrayOf("WebhookDelivery")},
 		},
 		"IndexerStatus": map[string]any{
 			"type": "object",

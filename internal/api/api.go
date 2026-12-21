@@ -86,6 +86,10 @@ func (s *Server) routes() []route {
 		{"GET", "/api/activity/stream", s.activityStream},
 		{"GET", "/api/stats", s.stats},
 		{"GET", "/api/indexer", s.indexer},
+		{"GET", "/api/webhooks", s.listWebhooks},
+		{"POST", "/api/webhooks", s.createWebhook},
+		{"DELETE", "/api/webhooks/{id}", s.deleteWebhook},
+		{"GET", "/api/webhooks/{id}/deliveries", s.webhookDeliveries},
 		{"GET", "/openapi.json", s.openapi},
 	}
 }
@@ -132,6 +136,10 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 			"GET /api/activity/stream",
 			"GET /api/stats",
 			"GET /api/indexer",
+			"GET /api/webhooks",
+			"POST /api/webhooks",
+			"DELETE /api/webhooks/{id}",
+			"GET /api/webhooks/{id}/deliveries",
 			"GET /metrics",
 			"GET /openapi.json",
 		},
